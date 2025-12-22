@@ -7,14 +7,14 @@ pipeline {
 
     stages {
 
-        stage("Clone Code from GitHub") {
+        stage("github clonning") {
             steps {
                 git url: "https://github.com/SambhavSinghChouhan-CN/Devsecops.git", branch: "main"
             }
         }
 
         
-        stage("Run Tests & Generate Coverage") {
+        stage("code coverage") {
     steps {
         sh '''
           docker run --rm \
@@ -27,7 +27,7 @@ pipeline {
 }
 
         
-        stage("SonarQube Quality Analysis") {
+        stage("quality analysis with SonarQube") {
             steps {
                 withSonarQubeEnv("Sonar") {
                     sh """
@@ -41,7 +41,7 @@ pipeline {
             }
         }
 
-        stage("Sonar Quality Gate") {
+        stage("Quality Gate of SonarQube") {
             steps {
                 timeout(time: 2, unit: "MINUTES") {
                     waitForQualityGate abortPipeline: false
@@ -50,7 +50,7 @@ pipeline {
         }
 
         
-        stage("OWASP Dependency Check") {
+        stage("Dependency Check") {
             steps {
                 dependencyCheck additionalArguments: '--scan ./', odcInstallation: 'dc'
                 dependencyCheckPublisher pattern: '**/dependency-check-report.xml'
@@ -58,7 +58,7 @@ pipeline {
         }
 
         
-        stage("Trivy File System Scan") {
+        stage("FILE SCAN done by TRIVY") {
             steps {
                 sh '''
                   trivy fs . --format table -o trivy-fs-report.html || true
@@ -67,7 +67,7 @@ pipeline {
         }
 
         
-        stage("Deploy using Docker Compose") {
+        stage("Deploying Application with Docker Compose") {
             steps {
                 sh '''
                   docker-compose down || true
@@ -78,7 +78,7 @@ pipeline {
         }
 
         
-        stage("DAST - OWASP ZAP Scan") {
+        stage("DAST by OWASP ZAP ") {
             steps {
                 sh '''
                   docker run --rm \
