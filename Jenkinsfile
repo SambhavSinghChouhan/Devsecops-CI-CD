@@ -7,14 +7,26 @@ pipeline {
 
     stages {
 
-
         stage("Clone Code from GitHub") {
             steps {
-                git url: "https://github.com/saransh-del/Wanderlust.git", branch: "main"
+                git url: "https://github.com/SambhavSinghChouhan-CN/Devsecops.git", branch: "main"
             }
         }
 
-       
+        
+        stage("Run Tests & Generate Coverage") {
+    steps {
+        sh '''
+          docker run --rm \
+            -v $(pwd)/backend:/app \
+            -w /app \
+            node:18 \
+            sh -c "npm install && npm test -- --coverage || true"
+        '''
+    }
+}
+
+        
         stage("SonarQube Quality Analysis") {
             steps {
                 withSonarQubeEnv("Sonar") {
@@ -22,7 +34,8 @@ pipeline {
                         ${SONAR_HOME}/bin/sonar-scanner \
                         -Dsonar.projectName=wanderlust \
                         -Dsonar.projectKey=wanderlust \
-                        -Dsonar.sources=.
+                        -Dsonar.sources=. \
+                        -Dsonar.javascript.lcov.reportPaths=backend/coverage/lcov.info
                     """
                 }
             }
@@ -36,7 +49,7 @@ pipeline {
             }
         }
 
-       
+        
         stage("OWASP Dependency Check") {
             steps {
                 dependencyCheck additionalArguments: '--scan ./', odcInstallation: 'dc'
@@ -44,7 +57,7 @@ pipeline {
             }
         }
 
-       
+        
         stage("Trivy File System Scan") {
             steps {
                 sh '''
@@ -57,14 +70,14 @@ pipeline {
         stage("Deploy using Docker Compose") {
             steps {
                 sh '''
-                  docker-compose down || true
-                  docker-compose build --no-cache
-                  docker-compose up -d
+                  docker compose down || true
+                  docker compose build --no-cache
+                  docker compose up -d
                 '''
             }
         }
 
-      
+        
         stage("DAST - OWASP ZAP Scan") {
             steps {
                 sh '''
@@ -73,7 +86,7 @@ pipeline {
                     -v $(pwd):/zap/wrk \
                     ghcr.io/zaproxy/zaproxy:stable \
                     zap-baseline.py \
-                    -t http://54.227.83.208:8080 \
+                    -t http://3.80.137.105:8080 \
                     -r zap-dast-report.html \
                     -m 3 || true
                 '''
@@ -81,7 +94,6 @@ pipeline {
         }
     }
 
-    
     post {
         always {
             archiveArtifacts artifacts: '*.html', allowEmptyArchive: true
