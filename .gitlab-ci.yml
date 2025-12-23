@@ -1,0 +1,106 @@
+stages:
+  - test
+  - sonar
+  - dependency-check
+  - trivy-scan
+  - deploy
+  - dast
+
+# -------------------------
+# Stage 1: Code Coverage
+# -------------------------
+code_coverage:
+  stage: test
+  image: node:18
+  tags:
+    - docker
+  script:
+    - npm install
+    - npm test -- --coverage || true
+  artifacts:
+    paths:
+      - backend/coverage
+    when: always
+
+# -------------------------
+# Stage 2: SonarQube Scan
+# -------------------------
+sonar_scan:
+  stage: sonar
+  image: sonarsource/sonar-scanner-cli:latest
+  tags:
+    - docker
+  variables:
+    SONAR_HOST_URL: $SONAR_HOST_URL
+    SONAR_LOGIN: $SONAR_TOKEN
+  script:
+    - sonar-scanner \
+        -Dsonar.projectName=wanderlust \
+        -Dsonar.projectKey=wanderlust \
+        -Dsonar.sources=. \
+        -Dsonar.javascript.lcov.reportPaths=backend/coverage/lcov.info
+  allow_failure: false
+  artifacts:
+    when: always
+
+# -------------------------
+# Stage 3: OWASP Dependency Check
+# -------------------------
+dependency_check:
+  stage: dependency-check
+  image: owasp/dependency-check:latest
+  tags:
+    - docker
+  script:
+    - dependency-check.sh --scan ./ --format XML --out dependency-check-report.xml
+  artifacts:
+    paths:
+      - dependency-check-report.xml
+    when: always
+
+# -------------------------
+# Stage 4: Trivy File Scan
+# -------------------------
+trivy_scan:
+  stage: trivy-scan
+  image: aquasec/trivy:latest
+  tags:
+    - docker
+  script:
+    - trivy fs . --format table -o trivy-fs-report.html || true
+  artifacts:
+    paths:
+      - trivy-fs-report.html
+    when: always
+
+# -------------------------
+# Stage 5: Deploy Application
+# -------------------------
+deploy_app:
+  stage: deploy
+  image: docker:24.0
+  services:
+    - docker:dind
+  variables:
+    DOCKER_TLS_CERTDIR: ""
+  tags:
+    - docker
+  script:
+    - docker-compose down || true
+    - docker-compose build --no-cache
+    - docker-compose up -d
+
+# -------------------------
+# Stage 6: OWASP ZAP DAST
+# -------------------------
+dast_scan:
+  stage: dast
+  image: ghcr.io/zaproxy/zaproxy:stable
+  tags:
+    - docker
+  script:
+    - zap-baseline.py -t http://<EC2-PUBLIC-IP>:8080 -r zap-dast-report.html -m 3 || true
+  artifacts:
+    paths:
+      - zap-dast-report.html
+    when: always
